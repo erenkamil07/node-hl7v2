@@ -1,6 +1,23 @@
 # Changelog
 
-<!-- rman:documented-up-to 527b02d5b02385f1f382ba16d7f60fbede45bb0e -->
+<!-- rman:documented-up-to ad8430d24faad420471b47991e73635490c256e2 -->
+
+## v2.4.2 (2026-12-14)
+
+### 🐛 Bug Fixes
+
+- **net:** take an MLLP frame that has no start byte (65ce2f4)
+- **net:** answer a message over the socket it came on (82c2ae5)
+
+### 📦 Build System
+
+- **deps:** prettier 3.10.3, rimraf 6.1.5, @panates/tsconfig 3.1.0 (ab51eea)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (6628503)
+
+---
 
 ## v2.4.1 (2026-12-11)
 
