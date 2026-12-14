@@ -164,13 +164,18 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
           });
           socket.on('error', err => this.emit('error', err));
           socket.on('warning', warning => this.emit('warning', warning));
+          /*
+           * Answered over the socket the message came on: the reconnect logic
+           * may have dropped `_socket` meanwhile (it reports a connection lost
+           * on 'end' or 'error', before it closes)
+           */
           socket.on('message', message => {
             this.emit('message', message);
-            this._onMessage(message);
+            this._onMessage(message, socket);
           });
           socket.on('batch', file => {
             this.emit('batch', file);
-            this._onBatch(file);
+            this._onBatch(file, socket);
           });
           socket.on('send', message => this.emit('send', message));
           socket.on('sendBatch', file => this.emit('sendBatch', file));
@@ -533,24 +538,25 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
    * Processes a received message.
    *
    * @param message - The received message.
+   * @param socket - The connection it came on.
    */
-  protected _onMessage(message: HL7Message) {
-    this._process(message).catch(() => undefined);
+  protected _onMessage(message: HL7Message, socket: HL7Socket) {
+    this._process(message, socket).catch(() => undefined);
   }
 
   /**
    * Answers a received batch with a batch, as `HL7Server` does.
    *
    * @param file - The received batch file.
+   * @param socket - The connection it came on.
    */
-  protected _onBatch(file: HL7BatchFile) {
-    const socket = this._socket!;
+  protected _onBatch(file: HL7BatchFile, socket: HL7Socket) {
     (async () => {
       const replies: HL7Message[][] = [];
       for (const batch of file.batches) {
         const gathered = new HL7BatchReplies();
         for (const message of batch.messages) {
-          await this._process(message, gathered);
+          await this._process(message, socket, gathered);
         }
         replies.push(gathered.messages);
       }
@@ -596,14 +602,15 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
    * Processes one message: accepts it, routes it and answers it.
    *
    * @param message - The received message.
+   * @param socket - The connection it came on.
    * @param batch - The replies of the batch it came in, when it came in one.
    * @returns Resolves once the message is answered.
    */
   protected _process(
     message: HL7Message,
+    socket: HL7Socket,
     batch?: HL7BatchReplies,
   ): Promise<void> {
-    const socket = this._socket!;
     // A response to our own request, or any acknowledgment, is not answered
     if (!isRoutable(message, socket)) return Promise.resolve();
     const when = this._options.acceptAcknowledgment ?? 'receipt';

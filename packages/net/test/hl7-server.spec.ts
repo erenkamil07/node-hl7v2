@@ -158,6 +158,31 @@ describe('net:server', () => {
       .catch(done);
   });
 
+  /* Nihon Kohden's HL7 gateway ends a message with <FS><CR> and sends no <VT> */
+  it('should answer a message that comes without the MLLP start byte', async () => {
+    server = HL7Server.createServer();
+    await server.listen(12345);
+    const socket = net.connect({ port: 12345 });
+    try {
+      const answer = new Promise<string>(resolve => {
+        let data = '';
+        socket.on('data', chunk => {
+          data += chunk.toString();
+          if (data.endsWith(FS + CR)) resolve(data);
+        });
+      });
+      socket.write('MSH|^~\\&|||||xyz||QRY^A19^QRY_A19|Q-1|P|2.4\r' + FS + CR);
+      const ack = HL7Message.parse(
+        (await answer).replace(VT, '').replace(FS + CR, ''),
+      );
+      expect(
+        ack.getSegment('MSA')?.field(MSASegment.MessageControlID).toHL7String(),
+      ).toStrictEqual('Q-1');
+    } finally {
+      socket.destroy();
+    }
+  });
+
   it('should wait running handlers for shutdownWait time', function (done) {
     this.slow(500);
     client = Hl7Client.createClient({ host: 'localhost', port: 12345 });

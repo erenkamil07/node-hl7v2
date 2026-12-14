@@ -145,6 +145,49 @@ describe('FrameStream', () => {
     frameStream.end();
   });
 
+  describe('a frame without its start', () => {
+    const VT = '\x0b';
+    const END = '\x1c\r';
+    /** The frames the stream passes on before it ends */
+    async function framesOf(chunks: string[]) {
+      const frameStream = new FrameStream({ frameStart: VT, frameEnd: END });
+      const frames: string[] = [];
+      frameStream.on('data', data => frames.push(data.toString()));
+      for (const chunk of chunks) frameStream.write(chunk);
+      await new Promise(resolve => setImmediate(resolve));
+      return frames;
+    }
+
+    /* Nihon Kohden's HL7 gateway ends a message with <FS><CR> and sends no <VT> */
+    it('should pass it on at its end, not when the stream ends', async () => {
+      expect(await framesOf([`MSH|1\r${END}MSH|2\r${END}`])).toEqual([
+        `MSH|1\r${END}`,
+        `MSH|2\r${END}`,
+      ]);
+    });
+
+    it('should pass it on when its end comes in a later chunk', async () => {
+      expect(await framesOf(['MSH|1\r', 'PID|\r', END])).toEqual([
+        `MSH|1\rPID|\r${END}`,
+      ]);
+    });
+
+    it('should take frames with and without a start in one stream', async () => {
+      expect(
+        await framesOf([
+          `${VT}MSH|1\r${END}MSH|2\r`,
+          `${END}${VT}MSH|3\r${END}`,
+        ]),
+      ).toEqual([`${VT}MSH|1\r${END}`, `MSH|2\r${END}`, `${VT}MSH|3\r${END}`]);
+    });
+
+    it('should still drop what comes before a start', async () => {
+      expect(await framesOf([`junk${VT}MSH|1\r${END}`])).toEqual([
+        `${VT}MSH|1\r${END}`,
+      ]);
+    });
+  });
+
   it('should limit max buffer size', done => {
     const frameStream = new FrameStream({ maxBufferSize: 10 }); // Assume '\n' is the frame delimiter
     const inputChunks = ['12345', '67', '89101'];

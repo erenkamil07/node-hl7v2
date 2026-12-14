@@ -86,6 +86,23 @@ export class FrameStream extends Transform {
           stxPos = etxPos;
           if (frameStart) {
             stxPos = chunk.indexOf(frameStart, etxPos);
+            /*
+             * A frame that leaves its start out ends at the next end, when no
+             * start comes before it: some MLLP senders (Nihon Kohden's HL7
+             * gateway) send no <VT>. Waiting for a start held such a frame
+             * until the connection closed
+             */
+            const endPos = frameEnd ? chunk.indexOf(frameEnd, etxPos) : -1;
+            if (endPos >= 0 && (stxPos < 0 || endPos < stxPos)) {
+              const frameAt = etxPos;
+              etxPos = endPos + etxLen;
+              /* An end with nothing before it is no frame */
+              if (endPos > frameAt) {
+                if (!this._pushChunk(chunk.subarray(frameAt, etxPos))) return;
+                this.flushBuffer();
+              }
+              continue;
+            }
             if (stxPos < 0) {
               this._chunkBuffer = chunk.subarray(etxPos);
               return;
