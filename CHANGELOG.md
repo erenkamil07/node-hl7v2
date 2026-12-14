@@ -1,6 +1,18 @@
 # Changelog
 
-<!-- rman:documented-up-to ad8430d24faad420471b47991e73635490c256e2 -->
+<!-- rman:documented-up-to a627690ced308abb1043086bdd6f1ad94f541c9d -->
+
+## v2.4.3 (2026-12-14)
+
+### 🐛 Bug Fixes
+
+- **net:** answer in the framing a message came in (f6c1045)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (939c6ea)
+
+---
 
 ## v2.4.2 (2026-12-14)
 
