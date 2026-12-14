@@ -1,6 +1,7 @@
+import net from 'node:net';
 import backoff from 'backoff';
 import { expect } from 'expect';
-import { HL7Message, MSHSegment } from 'hl7v2';
+import { CR, FS, HL7Message, MSASegment, MSHSegment, VT } from 'hl7v2';
 import { Hl7Client, HL7Server } from '../src/index.js';
 
 describe('net:client', () => {
@@ -144,6 +145,68 @@ describe('net:client', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     (client as any)._socket.socket.destroy();
     await expect(wait).rejects.toThrow('Socket closed before response');
+  });
+
+  describe('a server that is not an HL7Server', () => {
+    let raw: net.Server | undefined;
+    let peer: net.Socket | undefined;
+
+    afterEach(async () => {
+      peer?.destroy();
+      await new Promise(resolve => (raw ? raw.close(resolve) : resolve(0)));
+      raw = peer = undefined;
+    });
+
+    /** Listens on 12345 and connects the client; resolves with the server's side */
+    async function connect() {
+      const connected = new Promise<net.Socket>(resolve => {
+        raw = net.createServer(socket => resolve(socket));
+      });
+      await new Promise<void>(resolve => raw!.listen(12345, resolve));
+      client = Hl7Client.createClient({ host: 'localhost', port: 12345 });
+      await client.connect();
+      peer = await connected;
+      return peer;
+    }
+
+    /** Sends `text` as written and resolves with the client's answer */
+    function request(socket: net.Socket, text: string) {
+      return new Promise<HL7Message>(resolve => {
+        let data = '';
+        socket.on('data', chunk => {
+          data += chunk.toString();
+          if (data.endsWith(FS + CR))
+            resolve(
+              HL7Message.parse(data.replace(VT, '').replace(FS + CR, '')),
+            );
+        });
+        socket.write(text);
+      });
+    }
+
+    const ORU =
+      'MSH|^~\\&|NIHON KOHDEN|NIHON KOHDEN|||20261214100101||ORU^R01^ORU_R01|MSG-1|P|2.4\r';
+    const msaOf = (ack: HL7Message) => [
+      ack.getSegment('MSA')?.field(MSASegment.AcknowledgmentCode).toHL7String(),
+      ack.getSegment('MSA')?.field(MSASegment.MessageControlID).toHL7String(),
+    ];
+
+    /* Nihon Kohden's HL7 gateway ends a message with <FS><CR> and sends no
+     * <VT>; it closes the connection when no ACK comes within 5 s */
+    it('should answer a message that comes without the MLLP start byte', async () => {
+      const socket = await connect();
+      const ack = await request(socket, ORU + FS + CR);
+      expect(msaOf(ack)).toEqual(['AA', 'MSG-1']);
+    });
+
+    it('should answer over the connection a message came on, though the client lost track of it', async () => {
+      const socket = await connect();
+      /* The reconnect logic reported the connection lost (as it does on
+       * 'end' or 'error') while it is still open */
+      (client as any)._connectionManager.emit('disconnect');
+      const ack = await request(socket, VT + ORU + FS + CR);
+      expect(msaOf(ack)).toEqual(['AA', 'MSG-1']);
+    });
   });
 
   it('Should receive messages from server', done => {
