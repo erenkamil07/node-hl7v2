@@ -8,7 +8,9 @@
 
 One MLLP connection. It wraps a `net.Socket` or `tls.TLSSocket`, splits the
 incoming bytes into frames (VT, the content, then FS and CR), parses each
-frame as a message or a batch, and sends messages and batches. The server
+frame as a message or a batch, and sends messages and batches. A frame
+without the VT is taken too, and what the socket writes after it leaves
+the VT out, until the other side sends one with it again. The server
 creates one for each connection (`req.socket`, the `connection` event), and
 the client one for its connection. It does not route or acknowledge
 messages itself: the server and the client do that on its `message` and
