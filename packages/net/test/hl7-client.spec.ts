@@ -169,19 +169,26 @@ describe('net:client', () => {
       return peer;
     }
 
-    /** Sends `text` as written and resolves with the client's answer */
-    function request(socket: net.Socket, text: string) {
-      return new Promise<HL7Message>(resolve => {
+    /** Sends `text` as written and resolves with the client's answer as written */
+    function requestRaw(socket: net.Socket, text: string) {
+      return new Promise<string>(resolve => {
         let data = '';
-        socket.on('data', chunk => {
+        const onData = (chunk: Buffer) => {
           data += chunk.toString();
-          if (data.endsWith(FS + CR))
-            resolve(
-              HL7Message.parse(data.replace(VT, '').replace(FS + CR, '')),
-            );
-        });
+          if (data.endsWith(FS + CR)) {
+            socket.off('data', onData);
+            resolve(data);
+          }
+        };
+        socket.on('data', onData);
         socket.write(text);
       });
+    }
+
+    /** Sends `text` as written and resolves with the client's answer */
+    async function request(socket: net.Socket, text: string) {
+      const data = await requestRaw(socket, text);
+      return HL7Message.parse(data.replace(VT, '').replace(FS + CR, ''));
     }
 
     const ORU =
@@ -197,6 +204,18 @@ describe('net:client', () => {
       const socket = await connect();
       const ack = await request(socket, ORU + FS + CR);
       expect(msaOf(ack)).toEqual(['AA', 'MSG-1']);
+    });
+
+    /* The gateway takes an ACK that starts with <VT> for no ACK and closes
+     * the connection; the messages it had queued behind it are not sent */
+    it('should answer a message without the start byte in the framing it came in', async () => {
+      const socket = await connect();
+      const first = await requestRaw(socket, ORU + FS + CR);
+      expect(first.startsWith('MSH|')).toBe(true);
+      expect(first.endsWith(FS + CR)).toBe(true);
+      /* One that brings its start byte back is answered with one */
+      const second = await requestRaw(socket, VT + ORU + FS + CR);
+      expect(second.startsWith(VT + 'MSH|')).toBe(true);
     });
 
     it('should answer over the connection a message came on, though the client lost track of it', async () => {

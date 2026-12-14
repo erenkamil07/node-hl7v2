@@ -27,7 +27,9 @@ import { FrameStream } from './helpers/frame-stream.js';
 /**
  * One MLLP connection. It wraps a `net.Socket` or `tls.TLSSocket`, splits the
  * incoming bytes into frames (VT, the content, then FS and CR), parses each
- * frame as a message or a batch, and sends messages and batches. The server
+ * frame as a message or a batch, and sends messages and batches. A frame
+ * without the VT is taken too, and what the socket writes after it leaves
+ * the VT out, until the other side sends one with it again. The server
  * creates one for each connection (`req.socket`, the `connection` event), and
  * the client one for its connection. It does not route or acknowledge
  * messages itself: the server and the client do that on its `message` and
@@ -50,6 +52,14 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
   protected _responses = new WeakSet<HL7Message>();
   /** Splits the incoming bytes into MLLP frames. */
   protected _frameStream: FrameStream;
+  /**
+   * The start byte (`<VT>`) written before each frame: left out once the
+   * other side sends a frame without one, and written again once it sends
+   * one with it. Nihon Kohden's HL7 gateway sends no `<VT>` and takes an ACK
+   * that starts with one for no ACK: it closes the connection, and the
+   * messages it had queued behind the first are not sent.
+   */
+  protected _frameStart = VT;
   /** The waits in flight, for `close()` to wait for. */
   protected _waitPromises = new Set<Promise<any>>();
   /**
@@ -248,7 +258,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
         defaultCharset: this._options?.defaultCharset,
       });
       const outBuffer = Buffer.concat([
-        Buffer.from(VT),
+        Buffer.from(this._frameStart),
         buf,
         Buffer.from(FS + CR),
       ]);
@@ -283,7 +293,7 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
         defaultCharset: this._options?.defaultCharset,
       });
       const outBuffer = Buffer.concat([
-        Buffer.from(VT),
+        Buffer.from(this._frameStart),
         buf,
         Buffer.from(FS + CR),
       ]);
@@ -536,6 +546,8 @@ export class HL7Socket extends AsyncEventEmitter<HL7Socket.Events> {
    * @param data - The content of one MLLP frame.
    */
   protected _onData(data: Buffer) {
+    /* Answered in the framing it came in */
+    this._frameStart = data[0] === VT.charCodeAt(0) ? VT : '';
     if (isBatchData(data)) {
       this._onBatchData(data);
       return;

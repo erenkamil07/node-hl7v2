@@ -172,9 +172,10 @@ describe('net:server', () => {
         });
       });
       socket.write('MSH|^~\\&|||||xyz||QRY^A19^QRY_A19|Q-1|P|2.4\r' + FS + CR);
-      const ack = HL7Message.parse(
-        (await answer).replace(VT, '').replace(FS + CR, ''),
-      );
+      const raw = await answer;
+      /* Answered in the framing it came in: without the start byte */
+      expect(raw.startsWith('MSH|')).toBe(true);
+      const ack = HL7Message.parse(raw.replace(FS + CR, ''));
       expect(
         ack.getSegment('MSA')?.field(MSASegment.MessageControlID).toHL7String(),
       ).toStrictEqual('Q-1');
