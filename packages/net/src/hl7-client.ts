@@ -71,6 +71,8 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
   protected _socket?: HL7Socket;
   /** The `connect()` in progress, shared by the calls made meanwhile. */
   protected _connecting?: Promise<void>;
+  /** Rejects the connection in progress; set while connecting. */
+  protected _abortConnect?: (error: Error) => void;
   /** Whether the client connects over TLS. */
   protected _tls?: boolean;
   /** The options given at creation; the setters change them. */
@@ -297,7 +299,8 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
    * @returns Resolves on the `ready` event: for TCP once connected, for TLS
    * once the handshake is done and the server certificate accepted. Rejects
    * with the first `error` event (a refused connection, a refused
-   * certificate, a connect timeout).
+   * certificate, a connect timeout), or with `Client closed while connecting`
+   * when `close()` is called first.
    *
    * @example
    * ```ts
@@ -326,18 +329,25 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
   /**
    * Starts a connection through the reconnect logic.
    *
-   * @returns Resolves on `ready`, rejects on the first `error`.
+   * @returns Resolves on `ready`, rejects on the first `error` or when
+   * `close()` interrupts it.
    */
   protected _connect(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const onReady = () => {
+      const done = () => {
+        this.removeListener('ready', onReady);
         this.removeListener('error', onError);
+        this._abortConnect = undefined;
+      };
+      const onReady = () => {
+        done();
         resolve();
       };
       const onError = (error: any) => {
-        this.removeListener('ready', onReady);
+        done();
         reject(error);
       };
+      this._abortConnect = onError;
       this.once('ready', onReady);
       this.once('error', onError);
       this._connectionManager.reconnect = true;
@@ -349,7 +359,8 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
   }
 
   /**
-   * Turns reconnection off and closes the connection.
+   * Turns reconnection off and closes the connection. A connection still
+   * being opened is dropped, and `connect()` waiting for it rejects.
    *
    * @param waitRunningHandlers - Milliseconds to wait first for the
    * `sendMessageWaitAck()` and `sendBatchWaitAck()` calls in progress (see
@@ -357,8 +368,19 @@ export class Hl7Client extends AsyncEventEmitter<Hl7Client.Events> {
    */
   async close(waitRunningHandlers?: number): Promise<void> {
     this._connectionManager.reconnect = false;
+    this._abortConnect?.(new Error('Client closed while connecting'));
     await this._socket?.close(waitRunningHandlers);
     this._connectionManager.disconnect();
+    /*
+     * reconnect-core's disconnect() only calls end(), which leaves a socket
+     * that is still connecting open until the connect timeout destroys it
+     */
+    const manager = this._connectionManager as unknown as {
+      connected: boolean;
+      _connection?: net.Socket | HL7PendingConnection;
+    };
+    if (manager._connection && !manager.connected)
+      manager._connection.destroy();
     this._connectionManager.reset();
   }
 

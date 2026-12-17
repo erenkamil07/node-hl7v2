@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import net from 'node:net';
 import backoff from 'backoff';
 import { expect } from 'expect';
@@ -145,6 +146,61 @@ describe('net:client', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     (client as any)._socket.socket.destroy();
     await expect(wait).rejects.toThrow('Socket closed before response');
+  });
+
+  it('should close a connection that is still being opened', async function () {
+    /* An address that does not answer: the attempt stays open until it times out */
+    client = Hl7Client.createClient({
+      host: '10.255.255.1',
+      port: 12345,
+      connectTimeout: 60000,
+    });
+    client.connect().catch(() => undefined);
+    const attempt = (client as any)._connectionManager
+      ._connection as net.Socket;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    /* Where the network refuses the address at once, nothing is pending */
+    if (!attempt.connecting) this.skip();
+    await client.close();
+    /* Node frees its ConnectWrap and TCPSocketWrap once the socket has closed */
+    expect(attempt.destroyed).toBe(true);
+    if (!attempt.closed) await once(attempt, 'close');
+    expect(attempt.connecting).toBe(false);
+  });
+
+  it('should reject a connect() that close() interrupts', async () => {
+    client = Hl7Client.createClient({
+      host: 'localhost',
+      port: 12345,
+      createConnection: () => new Promise<net.Socket>(() => undefined),
+    });
+    const connecting = client.connect();
+    const joined = client.connect();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await client.close();
+    await expect(connecting).rejects.toThrow('Client closed while connecting');
+    await expect(joined).rejects.toThrow('Client closed while connecting');
+    expect(client.listenerCount('ready')).toBe(0);
+    expect(client.listenerCount('error')).toBe(0);
+  });
+
+  it('should drop a connection still being opened through a factory', async () => {
+    let opened: net.Socket | undefined;
+    let open!: () => void;
+    client = Hl7Client.createClient({
+      host: 'localhost',
+      port: 12345,
+      createConnection: () =>
+        new Promise<net.Socket>(resolve => {
+          open = () => resolve((opened = new net.Socket()));
+        }),
+    });
+    client.connect().catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    await client.close();
+    open();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(opened!.destroyed).toBe(true);
   });
 
   describe('a server that is not an HL7Server', () => {

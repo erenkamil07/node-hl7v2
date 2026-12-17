@@ -317,7 +317,8 @@ The hook.
 close(waitRunningHandlers?): Promise<void>;
 ```
 
-Turns reconnection off and closes the connection.
+Turns reconnection off and closes the connection. A connection still
+being opened is dropped, and `connect()` waiting for it rejects.
 
 #### Parameters
 
@@ -379,7 +380,8 @@ rejected `connect()` too: call `close()` to stop retrying.
 Resolves on the `ready` event: for TCP once connected, for TLS
 once the handshake is done and the server certificate accepted. Rejects
 with the first `error` event (a refused connection, a refused
-certificate, a connect timeout).
+certificate, a connect timeout), or with `Client closed while connecting`
+when `close()` is called first.
 
 #### Example
 
