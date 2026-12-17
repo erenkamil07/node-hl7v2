@@ -1,6 +1,22 @@
 # Changelog
 
-<!-- rman:documented-up-to a627690ced308abb1043086bdd6f1ad94f541c9d -->
+<!-- rman:documented-up-to 3b7dd5e9fa71b846137515754dda8cd95c0ae56d -->
+
+## v2.4.4 (2026-12-17)
+
+### 🐛 Bug Fixes
+
+- **net:** close() drops a connection still being opened (3c710f0)
+
+### 📦 Build System
+
+- **deps:** @swc/core 1.16.31, @panates/typedoc-config 2.1.0 (6c56c8c)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (1ad4fdc)
+
+---
 
 ## v2.4.3 (2026-12-14)
 
