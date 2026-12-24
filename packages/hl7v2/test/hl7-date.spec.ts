@@ -62,6 +62,18 @@ describe('hl7v2:dates', () => {
       expect(parseHL7DateTime('2025')).toEqual(new Date(2025, 0, 1));
     });
 
+    it('should not read a year before 100 as one of the 1900s', () => {
+      /* 00010101 is how some systems write "no date" */
+      expect(parseHL7DateTime('00010101000000+0000').toISOString()).toEqual(
+        '0001-01-01T00:00:00.000Z',
+      );
+      expect(parseHL7DateTime('00991231235959-0500').toISOString()).toEqual(
+        '0100-01-01T04:59:59.000Z',
+      );
+      const d = parseHL7DateTime('00010203040506');
+      expect(formatHL7DateTime(d, { offset: false })).toEqual('00010203040506');
+    });
+
     it('should give a Date from a message', () => {
       const msg = HL7Message.parse(
         'MSH|^~\\&|||||20250102030405+0300||ADT^A01|1|P|2.5\r' +

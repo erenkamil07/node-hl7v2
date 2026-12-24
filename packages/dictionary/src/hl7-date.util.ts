@@ -166,10 +166,19 @@ export function parseHL7DateTime(value: string): Date {
   const [, y, mo = '01', d = '01', h = '00', mi = '00', s = '00', frac, tz] = m;
   checkParts(value, mo, d, h, mi, s, tz);
   const ms = frac ? Math.round(Number('0.' + frac) * 1000) : 0;
-  if (!tz) return new Date(+y, +mo - 1, +d, +h, +mi, +s, ms);
+  /* Date takes a year from 0 to 99 as 1900 to 1999: such a year is set after */
+  const early = +y < 100;
+  const year = early ? 2000 : +y;
+  if (!tz) {
+    const date = new Date(year, +mo - 1, +d, +h, +mi, +s, ms);
+    if (early) date.setFullYear(+y, +mo - 1, +d);
+    return date;
+  }
   const offset =
     (tz[0] === '-' ? -1 : 1) * (+tz.substring(1, 3) * 60 + +tz.substring(3));
-  return new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s, ms) - offset * 60000);
+  const date = new Date(Date.UTC(year, +mo - 1, +d, +h, +mi, +s, ms));
+  if (early) date.setUTCFullYear(+y, +mo - 1, +d);
+  return new Date(date.getTime() - offset * 60000);
 }
 
 /* -------------------------------------------- codecs of the dictionary */
