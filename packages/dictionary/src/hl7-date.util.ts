@@ -30,8 +30,17 @@ function offsetOf(date: Date): string {
   return sign + pad(Math.floor(abs / 60)) + pad(abs % 60);
 }
 
+/* The number of days in a month */
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
 function checkParts(
   value: string,
+  year?: string,
   month?: string,
   day?: string,
   hour?: string,
@@ -42,7 +51,7 @@ function checkParts(
 ) {
   const bad =
     (month && (+month < 1 || +month > 12)) ||
-    (day && (+day < 1 || +day > 31)) ||
+    (day && (+day < 1 || +day > daysInMonth(+year!, +month!))) ||
     (hour && +hour > 23) ||
     (minute && +minute > 59) ||
     (second && +second > 59) ||
@@ -164,7 +173,7 @@ export function parseHL7DateTime(value: string): Date {
   const m = DTM.exec(value.trim());
   if (!m) throw new TypeError(`Value "${value}" is not a valid HL7 date/time`);
   const [, y, mo = '01', d = '01', h = '00', mi = '00', s = '00', frac, tz] = m;
-  checkParts(value, mo, d, h, mi, s, tz);
+  checkParts(value, y, mo, d, h, mi, s, tz);
   const ms = frac ? Math.round(Number('0.' + frac) * 1000) : 0;
   if (!tz) return new Date(+y, +mo - 1, +d, +h, +mi, +s, ms);
   const offset =
@@ -203,7 +212,7 @@ export function toHL7DateTime(value: Date | string, read?: boolean): string {
   const v = String(value).trim();
   const m = DTM.exec(v);
   if (!m) throw new TypeError(`Value "${value}" is not a valid HL7 date/time`);
-  checkParts(v, m[2], m[3], m[4], m[5], m[6], m[8]);
+  checkParts(v, m[1], m[2], m[3], m[4], m[5], m[6], m[8]);
   return v;
 }
 
@@ -228,7 +237,17 @@ export function toHL7Date(value: Date | string, read?: boolean): string {
   const v = String(value).trim();
   const m = DT.exec(v);
   if (!m) throw new TypeError(`Value "${value}" is not a valid HL7 date`);
-  checkParts(v, m[2], m[3], undefined, undefined, undefined, undefined, 'date');
+  checkParts(
+    v,
+    m[1],
+    m[2],
+    m[3],
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'date',
+  );
   return v;
 }
 
@@ -258,6 +277,16 @@ export function toHL7Time(value: Date | string, read?: boolean): string {
   const compact = !read && /^\d{2}:\d{2}/.test(v) ? v.replace(/:/g, '') : v;
   const m = TM.exec(compact);
   if (!m) throw new TypeError(`Value "${value}" is not a valid HL7 time`);
-  checkParts(compact, undefined, undefined, m[1], m[2], m[3], m[5], 'time');
+  checkParts(
+    compact,
+    undefined,
+    undefined,
+    undefined,
+    m[1],
+    m[2],
+    m[3],
+    m[5],
+    'time',
+  );
   return compact;
 }

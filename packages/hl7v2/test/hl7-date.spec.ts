@@ -50,6 +50,19 @@ describe('hl7v2:dates', () => {
       expect(() => toHL7Time('25')).toThrow();
     });
 
+    it('should refuse a day the month does not have', () => {
+      for (const v of ['20260231', '20250229', '19000229', '20250431']) {
+        expect(() => toHL7Date(v)).toThrow(`"${v}" is not a valid HL7 date`);
+        expect(() => toHL7DateTime(v + '1030')).toThrow();
+        /* it used to be read as a day of the next month */
+        expect(() => parseHL7DateTime(v)).toThrow();
+      }
+      for (const v of ['20240229', '20000229', '20250228', '20250430']) {
+        expect(toHL7Date(v)).toEqual(v);
+        expect(toHL7DateTime(v + '1030')).toEqual(v + '1030');
+      }
+    });
+
     it('should read a value as a Date, in its offset', () => {
       expect(parseHL7DateTime('20250102030405+0300').toISOString()).toEqual(
         '2025-01-02T00:04:05.000Z',
