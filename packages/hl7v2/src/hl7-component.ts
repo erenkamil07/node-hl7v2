@@ -14,6 +14,7 @@ import {
   type Hl7SubComponentSerializeOptions,
 } from './hl7-sub-component.js';
 import { hl7Escape, hl7UnEscape } from './utils/hl7-escape.js';
+import { numberToText } from './utils/number-to-text.js';
 import { toDate } from './utils/to-date.js';
 
 /**
@@ -215,7 +216,12 @@ export class Hl7Component {
       const extra = (this._extra = this._extra || []);
       while (extra.length < subComponent! - 1) extra.push('');
       extra[subComponent! - 2] =
-        value == null ? '' : hl7Escape(String(value), this.field.message);
+        value == null
+          ? ''
+          : hl7Escape(
+              typeof value === 'number' ? numberToText(value) : String(value),
+              this.field.message,
+            );
       return this;
     }
     this.subcomp(subComponent || 1).value = value;
@@ -312,6 +318,7 @@ export class Hl7Component {
         }
       } else {
         if (typeof v === 'object' && v instanceof Date) v = toHL7DateTime(v);
+        else if (typeof v === 'number') v = numberToText(v);
       }
       str = v == null ? '' : hl7Escape(v, this.field.message);
       if (this._extra) {

@@ -33,6 +33,48 @@ describe('hl7v2:serialize', () => {
     expect(seg.toHL7String()).toStrictEqual('ARQ|||1234');
   });
 
+  it('should serialize numbers without an exponent', () => {
+    const write = (value: number) => {
+      const seg = new HL7Message(HL7Version.v2_5).addSegment('RXA');
+      seg.field(6).setValue(value);
+      return seg.toHL7String();
+    };
+    expect(write(1e-7)).toStrictEqual('RXA||||||0.0000001');
+    expect(write(-1.25e-7)).toStrictEqual('RXA||||||-0.000000125');
+    expect(write(5e-324)).toStrictEqual(`RXA||||||0.${'0'.repeat(323)}5`);
+    expect(write(1.5e21)).toStrictEqual('RXA||||||1500000000000000000000');
+    expect(write(-1e22)).toStrictEqual('RXA||||||-10000000000000000000000');
+    expect(write(0.000001)).toStrictEqual('RXA||||||0.000001');
+    expect(write(36.6)).toStrictEqual('RXA||||||36.6');
+  });
+
+  it('should write a small number back in HL7 form', () => {
+    const input = [
+      'MSH|^~\\&|A|B|C|D|20250101||VXU^V04^VXU_V04|1|P|2.5',
+      'RXA|0|1|20250101|20250101|X|0.0000001|mg',
+    ].join('\r');
+    const output = HL7Message.parse(input, { strict: true }).toHL7String();
+    expect(output.trim()).toStrictEqual(input);
+    expect(() => HL7Message.parse(output, { strict: true })).not.toThrow();
+  });
+
+  it('should write no exponent in OBX-5 and in sub-components', () => {
+    const msg = new HL7Message(HL7Version.v2_5);
+    const obx = msg.addSegment('OBX');
+    obx.field(2).setValue('NM');
+    obx.field(5).setValue(1e-7);
+    expect(obx.toHL7String()).toStrictEqual('OBX||NM|||0.0000001');
+    /* FT1-11 is a CP: its first component an MO, an NM and a currency */
+    const ft1 = msg.addSegment('FT1');
+    ft1.field(11).setValue(1e-7, 1, 1);
+    expect(ft1.toHL7String()).toStrictEqual('FT1|||||||||||0.0000001');
+    /* A further sub-component of a primitive component */
+    const rxa = msg.addSegment('RXA');
+    rxa.field(6).setValue(1, 1, 1);
+    rxa.field(6).setValue(1e-7, 1, 2);
+    expect(rxa.toHL7String()).toStrictEqual('RXA||||||1&0.0000001');
+  });
+
   it('should serialize date', () => {
     const msg = new HL7Message(HL7Version.v2_5);
     const seg = msg.addSegment('AL1');
