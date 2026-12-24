@@ -1,6 +1,18 @@
 # Changelog
 
-<!-- rman:documented-up-to 3b7dd5e9fa71b846137515754dda8cd95c0ae56d -->
+<!-- rman:documented-up-to bcf1ef9861dd2646b43741ad3f115e3bd3b1d1d5 -->
+
+## v2.4.5 (2026-12-24)
+
+### 🐛 Bug Fixes
+
+- **hl7v2:** write numbers without an exponent (54960d0)
+
+### 🧹 Chores
+
+- sync lockfile [skip ci] (f14c19a)
+
+---
 
 ## v2.4.4 (2026-12-17)
 
