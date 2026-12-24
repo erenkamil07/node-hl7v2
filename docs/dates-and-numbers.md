@@ -68,7 +68,7 @@ msg.get('OBX-5'); // OBX-5 is VARIES: the text, as written
 
 A value in HL7's form is a JavaScript `number` - when a `number` holds it exactly. One with more than fifteen significant digits stays text (`'12345678901234567890'`), so it is never rounded. A value not in HL7's form - `12,5`, `12a` - is kept as written, its text, and `validate()` reports it (102). Use the value as `number | string`.
 
-Written, a `number` is written as JavaScript writes it (`12.5`); text is checked and written as given (`12.50`).
+Written, a `number` is written as JavaScript writes it (`12.5`), but without an exponent (`1e-7` as `0.0000001`); text is checked and written as given (`12.50`).
 
 OBX-5 holds a value of the type OBX-2 names: it is kept as text, and `validate()` checks it as that type.
 

@@ -9,6 +9,7 @@ import type { HL7Field } from './hl7-field.js';
 import type { HL7Message } from './hl7-message.js';
 import type { HL7Segment } from './hl7-segment.js';
 import { hl7Escape, hl7UnEscape } from './utils/hl7-escape.js';
+import { numberToText } from './utils/number-to-text.js';
 
 /**
  * A sub-component of a composite component: the smallest unit of a message.
@@ -159,6 +160,7 @@ export class Hl7SubComponent {
       }
     } else {
       if (typeof v === 'object' && v instanceof Date) v = toHL7DateTime(v);
+      else if (typeof v === 'number') v = numberToText(v);
     }
     const str = hl7Escape(v, this.field.message);
     if (options?.serializeSubComponent)
